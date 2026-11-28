@@ -258,6 +258,89 @@ def pasi_score():
     return render_template("pasi_score.html")
 
 
+# ===========================================================================
+# 病患列表共用 - 目前用藥查詢與關鍵字搜尋
+# ===========================================================================
+
+def get_current_medicines(cursor):
+    """取得每位病患「目前正在使用」的藥物（與 patient_detail 的判定一致）。
+
+    規則：traditional / biological 兩張用藥記錄表各取該病患 id 最大的一筆，
+    再以 followup_date 較新者為目前用藥（相同時採生物製劑）。
+    記錄的 name 欄位儲存藥物目錄 ID（TEXT），JOIN 目錄取實際名稱；
+    對照不到時退回儲存值（相容舊資料 name 直接存藥名的列）。
+
+    回傳 dict：{patient_id: {"name": 藥名, "additional_medicine": 額外藥物字串}}
+    沒有任何用藥記錄的病患不會出現在結果中。
+    """
+    cursor.execute("""
+        SELECT patient_id, medicine_name, additional_medicine
+        FROM (
+            SELECT per_patient.patient_id,
+                   COALESCE(tm.name, bm.name, per_patient.name) AS medicine_name,
+                   per_patient.additional_medicine,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY per_patient.patient_id
+                       ORDER BY per_patient.followup_date DESC,
+                                CASE per_patient.type WHEN 'biological' THEN 1 ELSE 0 END DESC
+                   ) AS rn
+            FROM (
+                SELECT patient_id, name, additional_medicine, followup_date, 'traditional' AS type
+                FROM (
+                    SELECT patient_id, name, additional_medicine, followup_date,
+                           ROW_NUMBER() OVER (PARTITION BY patient_id ORDER BY id DESC) AS rn
+                    FROM traditional_medicine_record
+                ) WHERE rn = 1
+                UNION ALL
+                SELECT patient_id, name, additional_medicine, followup_date, 'biological' AS type
+                FROM (
+                    SELECT patient_id, name, additional_medicine, followup_date,
+                           ROW_NUMBER() OVER (PARTITION BY patient_id ORDER BY id DESC) AS rn
+                    FROM biological_medicine_record
+                ) WHERE rn = 1
+            ) per_patient
+            LEFT JOIN traditional_medicines tm
+                   ON per_patient.type = 'traditional' AND per_patient.name = tm.id
+            LEFT JOIN biological_medicines bm
+                   ON per_patient.type = 'biological' AND per_patient.name = bm.id
+        )
+        WHERE rn = 1
+    """)
+    return {
+        row["patient_id"]: {
+            "name": row["medicine_name"] or "",
+            "additional_medicine": row["additional_medicine"] or "",
+        }
+        for row in cursor.fetchall()
+    }
+
+
+def keyword_condition(search_keyword, current_medicines):
+    """產生關鍵字搜尋 SQL 片段（呼叫端的查詢必須以 p 作為 patients 的別名）。
+
+    比對：姓名、病歷號、身分證號（SQL LIKE）＋ 目前使用藥物
+    （Python 端不分大小寫子字串比對，命中後以參數化 p.id IN (...) 注入）。
+
+    回傳 (fragment, params)：fragment 形如 " AND (...)"，可直接串接在查詢字串後。
+    """
+    pattern = f"%{search_keyword}%"
+    fragment = " AND (p.name LIKE ? OR p.medical_record_number LIKE ? OR p.id_number LIKE ?"
+    params = [pattern, pattern, pattern]
+
+    keyword = search_keyword.lower()
+    matched_ids = [
+        patient_id
+        for patient_id, med in current_medicines.items()
+        if keyword in (med["name"] + "," + med["additional_medicine"]).lower()
+    ]
+    if matched_ids:
+        placeholders = ", ".join("?" for _ in matched_ids)
+        fragment += f" OR p.id IN ({placeholders})"
+        params.extend(matched_ids)
+    fragment += ")"
+    return fragment, params
+
+
 @app.route("/all-patients")
 def all_patients():
     """所有病患列表頁面 - 含篩選功能"""
@@ -303,10 +386,13 @@ def all_patients():
         query += " AND p.disease_id = ?"
         params.append(disease_id)
 
+    # 每位病患目前正在使用的藥物（關鍵字比對與卡片顯示共用）
+    current_medicines = get_current_medicines(cursor)
+
     if search_keyword:
-        query += " AND (p.name LIKE ? OR p.medical_record_number LIKE ? OR p.id_number LIKE ?)"
-        search_pattern = f"%{search_keyword}%"
-        params.extend([search_pattern, search_pattern, search_pattern])
+        fragment, keyword_params = keyword_condition(search_keyword, current_medicines)
+        query += fragment
+        params.extend(keyword_params)
 
     # 隱藏狀態的病患排到最後，其餘依 id DESC（最新在前）
     query += " ORDER BY CASE WHEN p.status = '隱藏' THEN 1 ELSE 0 END, p.id DESC"
@@ -322,7 +408,8 @@ def all_patients():
                            selected_doctor_id=doctor_id,
                            selected_disease_id=disease_id,
                            selected_status=status_filter,
-                           search_keyword=search_keyword)
+                           search_keyword=search_keyword,
+                           current_medicines=current_medicines)
 
 
 # ===========================================================================

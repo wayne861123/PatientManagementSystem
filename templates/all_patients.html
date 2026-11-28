@@ -34,7 +34,7 @@
             </div>
             <div class="filter-item search-item">
                 <label for="search-input">關鍵字搜尋</label>
-                <input type="text" id="search-input" placeholder="搜尋姓名、病歷號..." value="{{ search_keyword }}" onkeyup="handleSearchKeyup(event)">
+                <input type="text" id="search-input" placeholder="搜尋姓名、病歷號、目前用藥..." value="{{ search_keyword }}" onkeyup="handleSearchKeyup(event)">
                 <button class="search-btn" onclick="applyFilter()">搜尋</button>
             </div>
         </div>
@@ -49,7 +49,7 @@
     <div class="grid">
         {% for patient in patients %}
         <a href="{{ url_for('patient_detail', patient_id=patient.id) }}" class="patient-link">
-            <div class="patient-card" data-doctor="{{ patient.doctor_id }}" data-disease="{{ patient.disease_id }}" data-name="{{ patient.name }}" data-mrn="{{ patient.medical_record_number }}" data-idnum="{{ patient.id_number }}">
+            <div class="patient-card" data-doctor="{{ patient.doctor_id }}" data-disease="{{ patient.disease_id }}" data-name="{{ patient.name }}" data-mrn="{{ patient.medical_record_number }}" data-idnum="{{ patient.id_number }}" data-medicine="{{ (current_medicines.get(patient.id) or {}).get('name', '') }}">
                 <h3>{{ patient.name }}
                     {% if patient.status == "隱藏" %}<span class="status-badge status-hidden" style="background:#555;color:#fff;padding:2px 8px;border-radius:4px;font-size:0.75em;margin-left:6px;">隱藏</span>
                     {% elif patient.status == "下車" %}<span class="status-badge status-discharged" style="background:#999;color:#fff;padding:2px 8px;border-radius:4px;font-size:0.75em;margin-left:6px;">下車</span>
@@ -59,6 +59,8 @@
                 </h3>
                 <p><strong>病歷號：</strong>{{ patient.medical_record_number or '-' }}</p>
                 <p><strong>生日：</strong>{{ patient.birthday or '-' }}</p>
+                {% set med = current_medicines.get(patient.id) %}
+                <p><strong>目前用藥：</strong>{% if med %}{{ med.name }}{% if med.additional_medicine %}（額外：{{ med.additional_medicine }}）{% endif %}{% else %}-{% endif %}</p>
             </div>
         </a>
         {% else %}
