@@ -132,7 +132,7 @@ uv run python backup.py stats    # 統計資訊
 
 ### Patient Management
 - **Patient Registration** - Register new patients with personal info, doctor assignment, and disease diagnosis
-- **Patient Search & Filter** - Find patients by doctor, disease type, or keyword search (name, medical record number, ID number)
+- **Patient Search & Filter** - Find patients by doctor, disease type, or keyword search (name, medical record number, ID number, or current medication)
 - **Patient Profile** - View complete patient history including demographics, medications, and examinations
 
 ### Dashboard & Reminders
