@@ -60,7 +60,10 @@
                 <p><strong>病歷號：</strong>{{ patient.medical_record_number or '-' }}</p>
                 <p><strong>生日：</strong>{{ patient.birthday or '-' }}</p>
                 {% set med = current_medicines.get(patient.id) %}
-                <p><strong>目前用藥：</strong>{% if med %}{{ med.name }}{% if med.additional_medicine %}（額外：{{ med.additional_medicine }}）{% endif %}{% else %}-{% endif %}</p>
+                <p><strong>目前用藥：</strong>{% if med %}{{ med.name }}{% else %}-{% endif %}</p>
+                {% if med and med.additional_medicine %}
+                <p><strong>額外用藥：</strong>{{ med.additional_medicine }}</p>
+                {% endif %}
             </div>
         </a>
         {% else %}
