@@ -61,9 +61,7 @@
                 <p><strong>生日：</strong>{{ patient.birthday or '-' }}</p>
                 {% set med = current_medicines.get(patient.id) %}
                 <p><strong>目前用藥：</strong>{% if med %}{{ med.name }}{% else %}-{% endif %}</p>
-                {% if med and med.additional_medicine %}
-                <p><strong>額外用藥：</strong>{{ med.additional_medicine }}</p>
-                {% endif %}
+                <p><strong>額外用藥：</strong>{% if med and med.additional_medicine %}{{ med.additional_medicine }}{% else %}無{% endif %}</p>
             </div>
         </a>
         {% else %}
